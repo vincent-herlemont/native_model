@@ -14,7 +14,7 @@ See [concepts](#concepts) for more details.
 - **Interoperability**: Allows different applications to work together, even if they are using different
   versions of the data model.
 - **Data Consistency**: Ensure that we process the data expected model.
-- **Flexibility**: You can use any serialization format you want. More details [here](#setup-your-serialization-format).
+- **Flexibility**: You can use any serialization format you want. More details [here](#codecs).
 - **Performance**: A minimal overhead (encode: ~20 ns, decode: ~40 ps). More details [here](#performance).
 
 ## Usage
@@ -89,22 +89,54 @@ assert_eq!(dot, DotV1(5, 2));
 
  - Full example [here](./tests_crate/tests/example/example_main.rs).
 
-## Serialization format
+## Codecs
 
-You can use  default serialization formats via  the feature flags, like:
+`native_model` comes with several optional built-in serialization formats, available via feature flags, for example:
 
 ```toml
 [dependencies]
-native_model = { version = "0.1", features = ["bincode_2"] }
+native_model = { version = "0.6", features = ["bincode_2"] }
 ```
 
 Each feature flag corresponds to a specific minor version of the serialization format. In order to avoid breaking
 changes, the default serialization format is the oldest one.
 
-- `bincode_1_3`: [bincode](https://docs.rs/bincode/1.3.3/bincode/) v1.3 (default)
-- `bincode_2`: [bincode](https://docs.rs/bincode/2.0.0-rc.3/bincode/) v2.0.0-rc3
-- `postcard_1_0`: [postcard](https://docs.rs/postcard/1.0.0/postcard/) v1.0
-- `rpm_serde_1_3`: [rmp-serde](https://docs.rs/rmp-serde/1.3.0/rmp_serde/) v1.3
+- `bincode_1_3`: [bincode](https://docs.rs/bincode/1.3.3/bincode/) v1.3 (default), codec `native_model::bincode_1_3::Bincode`
+- `bincode_2`: [bincode](https://docs.rs/bincode/2.0.1/bincode/) v2.0, codec `native_model::bincode_2::Bincode`
+- `postcard_1_0`: [postcard](https://docs.rs/postcard/1.0.8/postcard/) v1.0, codec `native_model::postcard_1_0::PostCard`
+- `rmp_serde_1_3`: [rmp-serde](https://docs.rs/rmp-serde/1.3.0/rmp_serde/) v1.3, codec `native_model::rmp_serde_1_3::RmpSerde` or `native_model::rmp_serde_1_3::RmpSerdeNamed`
+
+The `bincode_1_3`, `bincode_2` and `postcard_1_0` codecs may not work with all serde-derived types.
+
+### Codec example
+
+As example, to use `rmp-serde`:
+
+1. In your project's `Cargo.toml` file, enable the `rmp_serde_1_3` feature for the `native_model` dependency.
+	- Be sure to check `crates.io` for the most recent [`native_model`](https://crates.io/crates/native_model) version number.
+
+```toml
+[dependencies]
+serde = { version = "1.0", features = [ "derive" ] }
+native_model = { version = "0.6", features = [ "rmp_serde_1_3" ] }
+```
+
+2. Assign the `rmp_serde_1_3` codec to your `struct` using the `with` attribute:
+
+```rust
+use native_model::native_model;
+
+#[derive(Clone, Default, serde::Deserialize, serde::Serialize)]
+#[native_model(id = 1, version = 1, with = native_model::rmp_serde_1_3::RmpSerde)]
+struct MyStruct {
+	my_string: String,
+	// etc.
+}
+```
+
+### Additional reading
+
+You may also want to check out [David Koloski](https://github.com/djkoloski)'s [Rust serialization benchmarks](https://github.com/djkoloski/rust_serialization_benchmark) for help selecting the codec (i.e. `bincode_1_3`, `rmp_serde_1_3`, etc.) that's best for your project.
 
 ### Custom serialization format
 
@@ -116,7 +148,7 @@ Full examples:
 
 Others examples,  see the default implementations:
 - [bincode v1.3](./src/codec/bincode_1_3.rs)
-- [bincode v2.0 (rc)](./src/codec/bincode_2.rs)
+- [bincode v2.0](./src/codec/bincode_2.rs)
 - [postcard v1.0](./src/codec/postcard_1_0.rs)
 - [rmp-serde v1.3](./src/codec/rmp_serde_1_3.rs)
 
@@ -145,7 +177,7 @@ Define your model using the macro [`native_model`](file:///home/vincentherlemont
 Attributes:
 - `id = u32`: The unique identifier of the model.
 - `version = u32`: The version of the model.
-- `with = type`: The serialization format that you use for the Encode/Decode implementation. Setup [here](#setup-your-serialization-format).
+- `with = type`: The serialization format that you use for the Encode/Decode implementation. Setup [here](#codecs).
 - `from = type`: Optional, the previous version of the model.
     - `type`: The previous version of the model that you use for the From implementation.
 - `try_from = (type, error)`: Optional, the previous version of the model with error handling.
@@ -225,55 +257,6 @@ impl TryFrom<DotV3> for DotV2 {
 }
 
 ```
-
-## Codecs
-
-`native_model` comes with several optional built-in serializer features available:
-
-- [bincode 1.3](https://crates.io/crates/bincode/1.3.3)
-	- This is the default codec.
-	- **Warning: This codec may not work with all serde-derived types.**
-
-- [bincode 2.0.0-rc.3](https://crates.io/crates/bincode/2.0.0-rc.3)
-	- Enable the `bincode_2` feature and use the `native_model::bincode_2::Bincode` attribute to have `native_db` use this crate for serializing & deserializing.
-	- **Warning: This codec may not work with all serde-derived types.**
-
-- [postcard 1.0](https://crates.io/crates/postcard/1.0.8)
-	- Enable the `postcard_1_0` feature and use the `native_model::postcard_1_0::PostCard` attribute.
-	- **Warning: This codec may not work with all serde-derived types.**
-
-- [rmp-serde 1.3](https://crates.io/crates/rmp-serde/1.3.0)
-	- Enable the `rmp_serde_1_3` feature and use the `native_model::rmp_serde_1_3::RmpSerde` attribute.
-
-###### Codec example:
-
-As example, to use `rmp-serde`:
-
-1. In your project's `Cargo.toml` file, enable the `rmp_serde_1_3` feature for the `native_model` dependency.
-	- Be sure to check `crates.io` for the most recent [`native_model`](https://crates.io/crates/native_model) version number.
-
-```toml
-[dependencies]
-serde = { version = "1.0", features = [ "derive" ] }
-native_model = { version = "0.4", features = [ "rmp_serde_1_3" ] }
-```
-
-2. Assign the `rmp_serde_1_3` codec to your `struct` using the `with` attribute:
-
-```rust
-use native_model::native_model;
-
-#[derive(Clone, Default, serde::Deserialize, serde::Serialize)]
-#[native_model(id = 1, version = 1, with = native_model::rmp_serde_1_3::RmpSerde)]
-struct MyStruct {
-	my_string: String,
-	// etc.
-}
-```
-
-###### Additional reading
-
-You may also want to check out [David Koloski](https://github.com/djkoloski)'s [Rust serialization benchmarks](https://github.com/djkoloski/rust_serialization_benchmark) for help selecting the codec (i.e. `bincode_1_3`, `rmp_serde_1_3`, etc.) that's best for your project.
 
 ## Status
 
